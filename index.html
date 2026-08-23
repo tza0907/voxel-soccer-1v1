@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Voxel Soccer · 1v1 体素足球</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1020; }
+      body {
+        font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        color: #eef2ff;
+        user-select: none;
+      }
+      #game-root { position: fixed; inset: 0; }
+      #game-root canvas { display: block; }
+
+      .hidden { display: none !important; }
+
+      /* ============ 界面通用 ============ */
+      .screen {
+        position: fixed; inset: 0; z-index: 20;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 18px;
+        background: radial-gradient(circle at 50% 35%, rgba(20,30,60,0.78), rgba(6,9,20,0.92));
+        backdrop-filter: blur(3px);
+      }
+      .card {
+        background: rgba(16,22,44,0.92);
+        border: 1px solid rgba(120,160,255,0.25);
+        border-radius: 18px;
+        padding: 30px 38px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        display: flex; flex-direction: column; align-items: center; gap: 16px;
+        min-width: 340px;
+      }
+      h1.logo {
+        font-size: 46px; letter-spacing: 4px; font-weight: 800;
+        background: linear-gradient(90deg,#5ad1ff,#7c8bff,#ff7a9c);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+        text-shadow: 0 0 28px rgba(120,160,255,0.25);
+      }
+      .sub { color: #9fb0d8; font-size: 15px; letter-spacing: 1px; }
+      .tip { color: #8290b8; font-size: 13px; line-height: 1.7; text-align: center; max-width: 420px; }
+
+      button {
+        cursor: pointer; font-family: inherit; color: #eef2ff;
+        background: rgba(40,52,92,0.9); border: 1px solid rgba(120,160,255,0.3);
+        border-radius: 12px; padding: 11px 22px; font-size: 15px;
+        transition: transform .08s ease, background .15s ease, border-color .15s ease;
+      }
+      button:hover { background: rgba(60,78,140,0.95); border-color: rgba(120,160,255,0.6); }
+      button:active { transform: scale(0.96); }
+      .btn-primary {
+        background: linear-gradient(90deg,#3da5ff,#6a5cff); border: none;
+        font-weight: 700; font-size: 17px; padding: 13px 40px; letter-spacing: 2px;
+        box-shadow: 0 8px 24px rgba(80,120,255,0.35);
+      }
+      .btn-primary:hover { filter: brightness(1.08); }
+
+      .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+      .row-label { color: #9fb0d8; font-size: 14px; width: 56px; text-align: right; }
+      .pick { padding: 9px 18px; }
+      .pick.active {
+        background: linear-gradient(90deg,#3da5ff,#6a5cff); border-color: transparent; font-weight: 700;
+        box-shadow: 0 6px 18px rgba(80,120,255,0.3);
+      }
+
+      /* ============ 结算 ============ */
+      #result-title { font-size: 34px; font-weight: 800; letter-spacing: 2px; }
+      #result-title.win { color: #6fe39a; }
+      #result-title.lose { color: #ff7a8a; }
+      #result-title.draw { color: #ffd86b; }
+      #result-score { font-size: 26px; font-weight: 700; }
+      #result-sub { color: #9fb0d8; font-size: 14px; }
+      #result-list {
+        width: 380px; max-width: 86vw; margin-top: 4px;
+        display: flex; flex-direction: column; gap: 4px;
+        font-size: 13px;
+      }
+      .lb-head, .lb-row {
+        display: grid; grid-template-columns: 30px 40px 56px 56px 1fr;
+        gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px;
+      }
+      .lb-head { color: #7e8cba; font-size: 12px; border-bottom: 1px solid rgba(120,160,255,0.15); }
+      .lb-row { background: rgba(255,255,255,0.03); }
+      .lb-res { font-weight: 700; text-align: center; border-radius: 6px; }
+      .lb-res.w { color: #6fe39a; background: rgba(80,200,130,0.12); }
+      .lb-res.l { color: #ff7a8a; background: rgba(255,90,110,0.12); }
+      .lb-res.d { color: #ffd86b; background: rgba(255,210,100,0.12); }
+      .lb-rank { color: #8290b8; text-align: center; }
+      .lb-date { color: #7e8cba; text-align: right; }
+      .lb-empty { color: #7e8cba; text-align: center; padding: 14px; }
+
+      /* ============ 游戏内 HUD ============ */
+      #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+      #hud-top {
+        position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+        display: flex; flex-direction: column; align-items: center; gap: 2px;
+      }
+      #score {
+        font-size: 40px; font-weight: 800; letter-spacing: 3px;
+        text-shadow: 0 2px 10px rgba(0,0,0,0.6);
+      }
+      #score .sep { margin: 0 14px; color: #8290b8; }
+      #scoreLabels { font-size: 13px; color: #aeb9dd; display: flex; gap: 14px; }
+      #scoreLabels span:first-child { color: #6db6ff; }
+      #scoreLabels span:last-child { color: #ff8a9a; }
+      #clock {
+        margin-top: 2px; font-size: 14px; color: #9fb0d8;
+        background: rgba(10,14,30,0.5); padding: 2px 10px; border-radius: 8px;
+      }
+      #title-mini {
+        position: absolute; top: 16px; left: 18px; font-size: 13px;
+        letter-spacing: 2px; color: #7e8cba;
+      }
+      #msg {
+        position: absolute; top: 96px; left: 50%; transform: translateX(-50%);
+        font-size: 22px; font-weight: 700; color: #ffe082;
+        text-shadow: 0 2px 10px rgba(0,0,0,0.6); text-align: center;
+      }
+      #countdown {
+        position: absolute; top: 42%; left: 50%; transform: translate(-50%,-50%);
+        font-size: 130px; font-weight: 900; color: #fff;
+        text-shadow: 0 0 40px rgba(120,160,255,0.7);
+        animation: pop .5s ease;
+      }
+      @keyframes pop { from { transform: translate(-50%,-50%) scale(1.6); opacity: 0.2; } to { transform: translate(-50%,-50%) scale(1); opacity: 1; } }
+      #goalflash {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        font-size: 90px; font-weight: 900; color: #fff; letter-spacing: 6px;
+        opacity: 0; pointer-events: none;
+      }
+      #goalflash.show { animation: goal 1.1s ease forwards; }
+      @keyframes goal {
+        0% { opacity: 0; transform: scale(0.6); }
+        25% { opacity: 1; transform: scale(1.1); }
+        75% { opacity: 1; transform: scale(1); }
+        100% { opacity: 0; transform: scale(1.2); }
+      }
+      #chargeWrap, #energyWrap {
+        position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+        width: 240px; height: 12px; background: rgba(10,14,30,0.55);
+        border-radius: 8px; overflow: hidden; border: 1px solid rgba(120,160,255,0.2);
+      }
+      #energyWrap { bottom: 44px; width: 200px; height: 9px; }
+      #charge { height: 100%; width: 0%; background: linear-gradient(90deg,#ffe082,#ffb300); }
+      #energy { height: 100%; width: 100%; background: linear-gradient(90deg,#4fc3f7,#2196f3); }
+      #turbo {
+        position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
+        font-size: 14px; font-weight: 700; letter-spacing: 1px; min-height: 18px;
+      }
+      #turbo.on { color: #ffb454; text-shadow: 0 0 14px rgba(255,150,60,0.7); }
+      #turbo.overheat { color: #ff5d6c; }
+      #diff {
+        position: absolute; top: 16px; right: 18px; display: flex; gap: 6px; align-items: center;
+        pointer-events: auto;
+      }
+      #diff .diffLabel { color: #8290b8; font-size: 13px; margin-right: 4px; }
+      #diff button { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
+      #diff button.active {
+        background: linear-gradient(90deg,#3da5ff,#6a5cff); border-color: transparent; font-weight: 700;
+      }
+      #trajbtn {
+        position: absolute; bottom: 26px; right: 18px; pointer-events: auto;
+        padding: 7px 14px; font-size: 13px; border-radius: 9px;
+      }
+      #trajbtn.off { opacity: 0.7; }
+      #help {
+        position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+        font-size: 12px; color: rgba(180,195,235,0.6); white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-root"></div>
+
+    <!-- 游戏内 HUD（内容由 HUD.ts 注入） -->
+    <div id="hud" class="hidden"></div>
+
+    <!-- 标题界面 -->
+    <div id="screen-title" class="screen hidden">
+      <div class="card">
+        <h1 class="logo">VOXEL SOCCER</h1>
+        <div class="sub">1v1 体素足球 · 人球分离</div>
+        <div class="tip">带球靠身体碰撞推挤，蓄力踢球，Dash 加速抢点。<br/>先把球打进对方球门的人赢下本局。</div>
+        <button id="btn-start" class="btn-primary">开始游戏</button>
+        <div class="tip" style="font-size:12px">WASD 移动 · 鼠标瞄准 · 空格蓄力 · Shift 加速 · T 轨迹 · Esc 暂停</div>
+      </div>
+    </div>
+
+    <!-- 选择界面 -->
+    <div id="screen-select" class="screen hidden">
+      <div class="card">
+        <h1 class="logo" style="font-size:32px">选择对局</h1>
+        <div class="row">
+          <span class="row-label">模式</span>
+          <div id="sel-mode" class="row">
+            <button class="pick" data-mode="ai">人机对战</button>
+            <button class="pick" data-mode="pvp">双人对战</button>
+          </div>
+        </div>
+        <div class="row" id="row-team">
+          <span class="row-label">阵营</span>
+          <div id="sel-team" class="row">
+            <button class="pick" data-team="A">蓝队（左）</button>
+            <button class="pick" data-team="B">红队（右）</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="row-label">难度</span>
+          <div id="sel-diff" class="row">
+            <button class="pick" data-k="easy">简单</button>
+            <button class="pick" data-k="normal">普通</button>
+            <button class="pick" data-k="hard">困难</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="btn-play" class="btn-primary">开始比赛</button>
+          <button id="btn-select-back">返回</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结算 / 记录榜 -->
+    <div id="screen-result" class="screen hidden">
+      <div class="card">
+        <div id="result-title">结果</div>
+        <div id="result-score">0 : 0</div>
+        <div id="result-sub"></div>
+        <div id="result-list"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="btn-rematch" class="btn-primary">再来一局</button>
+          <button id="btn-result-menu">返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停 -->
+    <div id="screen-pause" class="screen hidden">
+      <div class="card">
+        <h1 class="logo" style="font-size:30px">已暂停</h1>
+        <div class="row">
+          <button id="btn-resume" class="btn-primary">继续</button>
+          <button id="btn-pause-menu">返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
